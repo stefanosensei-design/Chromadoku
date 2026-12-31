@@ -1,0 +1,1 @@
+A clean and colorful Sudoku-like puzzle game (without numbers)
