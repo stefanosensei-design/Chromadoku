@@ -1,0 +1,5 @@
+Chromadoku is a relaxing, Sudoku-style puzzle game played exclusively with colors instead of numbers.
+
+Instead of finding the missing digits from 1 to 9, you fill the grid using 9 subtle color shades. The rules are identical to classic Sudoku: every row, every column, and every 3x3 box must contain each shade exactly once, without repetitions.
+
+Crafted with soft, atmospheric palettes, Chromadoku offers a calm visual twist on the classic puzzle—putting both your logic and your eye for color to the test, with no numbers required.
