@@ -1,0 +1,3122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#7B3A46">
+  <title>Chromadoku</title>
+  <style>
+    :root {
+      --sky-top: #7B3A46;
+      --sky-mid: #C97D82;
+      --sky-low: #F0D2CE;
+      --slab-bg: #F1DAD6;
+      --tray-bg: rgba(255, 255, 255, 0.94);
+      --cell-empty: transparent;
+      --cell-empty-hl: rgba(24, 24, 29, 0.03);
+      --cell-empty-sel: rgba(24, 24, 29, 0.065);
+      --shadow-board: rgba(92, 30, 44, 0.28);
+      --shadow-tile: rgba(92, 30, 44, 0.24);
+      --ink: #18181D;
+      --ink-muted: #56525E;
+      --ui-bg: rgba(255, 255, 255, 0.92);
+      --ui-border: rgba(24, 24, 29, 0.14);
+      --ui-header-ink: #FFFFFF;
+      --ui-header-sub: rgba(255, 255, 255, 0.86);
+      --ui-header-bg: rgba(24, 24, 29, 0.24);
+      --ui-header-border: rgba(255, 255, 255, 0.28);
+      --hint-color: #D97706;
+      --amber: #E58E10;
+      --amber-soft: rgba(245, 166, 35, 0.22);
+      --radius-slab: 18px;
+      --radius-block: 8px;
+      --radius-tile: 5px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      background: var(--sky-top);
+      color: var(--ink);
+    }
+
+    #landscapeCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+      display: block;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 560px;
+      height: 100dvh;
+      margin: 0 auto;
+      padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 2px 0;
+      flex: 0 0 auto;
+    }
+
+    .brand-wrap {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      color: var(--ui-header-ink);
+    }
+
+    .world-subtitle {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ui-header-sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--ui-header-border);
+      background: var(--ui-header-bg);
+      color: var(--ui-header-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    .status-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .pill-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--ui-header-bg);
+      border: 1px solid var(--ui-header-border);
+      color: var(--ui-header-ink);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      cursor: default;
+    }
+
+    .stat-pill.clickable {
+      cursor: pointer;
+    }
+
+    .stat-pill.clickable:active {
+      transform: scale(0.95);
+    }
+
+    .board-stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      container-type: size;
+      padding: 2px 0;
+    }
+
+    .board-slab {
+      position: relative;
+      width: min(98cqw, 98cqh, 520px);
+      height: min(98cqw, 98cqh, 520px);
+      padding: clamp(6px, 1.8cqw, 10px);
+      border-radius: var(--radius-slab);
+      background: var(--slab-bg);
+      box-shadow: 9px 11px 0px var(--shadow-board), 0 0 0 1px rgba(255, 255, 255, 0.35) inset;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: clamp(5px, 1.4cqw, 8px);
+      transition: background-color 0.35s ease, box-shadow 0.35s ease;
+    }
+
+    .block-island {
+      position: relative;
+      background: var(--tray-bg);
+      border-radius: 8px;
+      padding: 2px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 2px;
+      box-shadow: 3px 4px 0px var(--shadow-tile);
+      transition: box-shadow 0.14s ease, background-color 0.25s ease;
+    }
+
+    .block-island.hl-box {
+      box-shadow: 3px 4px 0px var(--shadow-tile), inset 0 0 0 1.5px rgba(24, 24, 29, 0.16);
+    }
+
+    .block-island.hl-hint-unit {
+      background: #FFF9EC;
+      box-shadow: 3px 4px 0px var(--shadow-tile), inset 0 0 0 2px rgba(217, 119, 6, 0.55);
+    }
+
+    .cell {
+      position: relative;
+      border-radius: var(--radius-tile);
+      border: none;
+      padding: 0;
+      margin: 0;
+      cursor: pointer;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+      outline: none;
+    }
+
+    .cell.is-empty {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px rgba(24, 24, 29, 0.065);
+    }
+
+    .cell.is-empty.hl-line {
+      background: var(--cell-empty-hl);
+    }
+
+    .cell.is-empty.hl-hint-unit {
+      background: var(--amber-soft);
+    }
+
+    .cell.is-empty.is-selected {
+      background: var(--cell-empty-sel);
+    }
+
+    .tile {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-tile);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 1;
+      box-shadow: 2px 2.5px 0px var(--shadow-tile);
+      transition: transform 0.12s ease, filter 0.14s ease, box-shadow 0.12s ease;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .tile.light-edge {
+      box-shadow: inset 0 0 0 1.25px rgba(24, 24, 29, 0.26), 2px 2.5px 0px var(--shadow-tile);
+    }
+
+    [data-hc="true"] .tile {
+      box-shadow: inset 0 0 0 1.35px rgba(24, 24, 29, 0.38), 2px 2.5px 0px var(--shadow-tile);
+    }
+
+    .cell.hl-dimmed .tile {
+      opacity: 1;
+      filter: brightness(0.90) saturate(0.75);
+      box-shadow: 2px 2.5px 0px var(--shadow-tile);
+    }
+
+    .cell.hl-dimmed .tile.light-edge {
+      box-shadow: inset 0 0 0 1.25px rgba(24, 24, 29, 0.28), 2px 2.5px 0px var(--shadow-tile);
+    }
+
+    .cell.hl-match .tile {
+      opacity: 1;
+      filter: none;
+      transform: translate(-0.5px, -0.5px);
+      box-shadow: inset 0 0 0 2px #FFFFFF, 2.5px 3.5px 0px var(--shadow-tile);
+      z-index: 4;
+    }
+
+    .cell.hl-match::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border: 2.5px solid #18181D;
+      border-radius: 6px;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    .cell.hl-selected::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border: 2.5px solid #18181D;
+      border-radius: 6px;
+      pointer-events: none;
+      z-index: 7;
+    }
+
+    .cell.hl-hint::after {
+      content: "";
+      position: absolute;
+      inset: -1.5px;
+      border: 2.5px solid var(--hint-color);
+      border-radius: 6px;
+      pointer-events: none;
+      z-index: 8;
+      animation: pulseAmber 1.15s ease-in-out infinite;
+    }
+
+    .block-island {
+      position: relative;
+      background: var(--board-tray);
+      border-radius: var(--radius-block);
+      padding: clamp(3px, 0.9cqw, 5px);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: clamp(2px, 0.65cqw, 4px);
+      box-shadow: 3px 4px 0px var(--shadow-tile);
+      transition: box-shadow 0.14s ease, background-color 0.25s ease;
+    }
+
+    .block-island.hl-box {
+      box-shadow: 3px 4px 0px var(--shadow-tile), inset 0 0 0 2px rgba(24, 24, 29, 0.22);
+    }
+
+    .block-island.hl-hint-unit {
+      background: #FFF6E0;
+      box-shadow: 3px 4px 0px var(--shadow-tile), inset 0 0 0 2px rgba(229, 142, 16, 0.58);
+    }
+
+    .cell {
+      position: relative;
+      border-radius: var(--radius-tile);
+      border: none;
+      padding: 0;
+      margin: 0;
+      cursor: pointer;
+      background: var(--cell-empty);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+      transition: transform 0.12s ease, opacity 0.14s ease, filter 0.14s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+      outline: none;
+    }
+
+    .cell.is-empty.hl-line {
+      background: var(--cell-empty-hl);
+    }
+
+    .cell.is-empty.hl-hint-unit {
+      background: var(--amber-soft);
+    }
+
+    .cell.is-empty.is-selected {
+      background: var(--cell-empty-sel);
+    }
+
+    .cell.is-filled {
+      box-shadow: 2px 3px 0px var(--shadow-tile);
+      z-index: 2;
+    }
+
+    .cell.is-filled.is-dimmed {
+      opacity: 0.34;
+      filter: brightness(0.95) saturate(0.7);
+      box-shadow: 1px 1.5px 0px rgba(24, 24, 29, 0.1);
+    }
+
+    .cell.is-filled.hl-match {
+      opacity: 1;
+      filter: none;
+      transform: scale(1.035);
+      z-index: 4;
+      box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5px #18181D, 3px 5px 0px var(--shadow-tile);
+    }
+
+    .cell.is-selected {
+      z-index: 5;
+      box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5px #18181D, 2px 3px 0px var(--shadow-tile);
+    }
+
+    .cell.is-filled.is-selected.hl-match {
+      transform: scale(1.05);
+      z-index: 6;
+      box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5px #18181D, 3px 5px 0px var(--shadow-tile);
+    }
+
+    .cell.hl-hint {
+      z-index: 7;
+      animation: pulseAmber 1.15s ease-in-out infinite;
+      box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5.5px var(--amber), 3px 5px 0px var(--shadow-tile);
+    }
+
+    .clue-mark {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 6px;
+      height: 6px;
+      transform: rotate(45deg);
+      border-radius: 1px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .tile-symbol {
+      width: 54%;
+      height: 54%;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+
+    .tile-symbol svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .notes-grid {
+      position: relative;
+      z-index: 2;
+      width: 88%;
+      height: 88%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 1.5px;
+      pointer-events: none;
+    }
+
+    .note-dot {
+      border-radius: 3px;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+    }
+
+    .note-dot.note-active {
+      transform: scale(1.18);
+      box-shadow: 0 0 0 1.5px #FFFFFF, 0 0 0 3px #18181D;
+      z-index: 3;
+      position: relative;
+    }
+
+    .pause-veil {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-slab);
+      background: rgba(24, 24, 29, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 20;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      color: #FFFFFF;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .pause-veil.show {
+      display: flex;
+    }
+
+    .pause-veil h2 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .mode-banner {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: rgba(24, 24, 29, 0.84);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 650;
+      line-height: 1.25;
+      flex: 0 0 auto;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+    }
+
+    .mode-banner.show {
+      display: flex;
+    }
+
+    .mode-banner.banner-hint {
+      background: #8F4F00;
+      box-shadow: 0 0 0 1.5px rgba(255, 224, 150, 0.6);
+    }
+
+    .mode-banner.banner-erase {
+      background: #3F3D47;
+      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+    }
+
+    .bottom-dock {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ref-scale {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      height: 12px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.5);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+    }
+
+    .ref-scale.hidden {
+      display: none;
+    }
+
+    .ref-seg {
+      position: relative;
+      transition: transform 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .ref-seg.active {
+      box-shadow: inset 0 0 0 2px #FFFFFF, inset 0 0 0 3.5px #18181D;
+      z-index: 2;
+    }
+
+    .ref-seg.complete {
+      opacity: 0.45;
+    }
+
+    .palette-pad {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 5px;
+      padding: 6px 2px 2px;
+    }
+
+    .pad-btn {
+      position: relative;
+      height: 46px;
+      border-radius: 10px;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      box-shadow: 2px 3px 0px var(--shadow-tile);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease, opacity 0.14s ease;
+      outline: none;
+    }
+
+    .pad-btn:active {
+      transform: scale(0.94);
+    }
+
+    .pad-btn.notes-mode {
+      outline: 2px dashed rgba(255, 255, 255, 0.78);
+      outline-offset: -3px;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.22);
+    }
+
+    .pad-btn.is-active {
+      transform: translateY(-7px) scale(1.06);
+      box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5px #18181D, 3px 6px 0px var(--shadow-tile);
+      z-index: 5;
+    }
+
+    .pad-btn.hl-hint {
+      animation: pulseAmberShade 1s ease-in-out infinite;
+      transform: translateY(-7px) scale(1.08);
+      box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5.5px var(--amber), 3px 6px 0px var(--shadow-tile);
+      z-index: 6;
+    }
+
+    .shade-sym {
+      width: 15px;
+      height: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .shade-sym svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .shade-count {
+      font-size: 9.5px;
+      font-weight: 800;
+      line-height: 1;
+      pointer-events: none;
+      letter-spacing: -0.02em;
+    }
+
+    .shade-count.over {
+      opacity: 0.9;
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .tool-btn {
+      position: relative;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--ui-border);
+      background: var(--ui-bg);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      box-shadow: 2px 3px 0px rgba(0, 0, 0, 0.14);
+      transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease;
+      padding: 0;
+    }
+
+    .tool-btn:active {
+      transform: scale(0.95);
+    }
+
+    .tool-btn.active {
+      background: #18181D;
+      color: #FFFFFF;
+      border-color: #18181D;
+    }
+
+    .tool-btn.dimmed {
+      opacity: 0.48;
+    }
+
+    .tool-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .btn-badge {
+      position: absolute;
+      top: 3px;
+      right: 5px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: #18181D;
+      color: #FFFFFF;
+      font-size: 9px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .tool-btn.active .btn-badge {
+      background: #FFFFFF;
+      color: #18181D;
+    }
+
+    .btn-badge.amber {
+      background: var(--amber);
+      color: #FFFFFF;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 132px;
+      transform: translateX(-50%) translateY(10px);
+      background: rgba(24, 24, 29, 0.94);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 9px 15px;
+      border-radius: 14px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 60;
+      max-width: 90vw;
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(16, 16, 22, 0.56);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      max-height: 86dvh;
+      overflow-y: auto;
+      background: #FFFFFF;
+      color: var(--ink);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid rgba(24, 24, 29, 0.12);
+      background: #F4F3F6;
+      color: var(--ink);
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .primary-btn, .secondary-btn {
+      width: 100%;
+      height: 44px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 750;
+      cursor: pointer;
+      border: none;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+
+    .primary-btn:active, .secondary-btn:active {
+      transform: scale(0.97);
+    }
+
+    .primary-btn {
+      background: #18181D;
+      color: #FFFFFF;
+    }
+
+    .secondary-btn {
+      background: #F0EFF2;
+      color: #18181D;
+    }
+
+    .btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+
+    .diff-btn {
+      height: 40px;
+      border-radius: 11px;
+      border: 1.5px solid rgba(24, 24, 29, 0.14);
+      background: #F7F6F9;
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    .diff-btn.active {
+      background: #18181D;
+      color: #FFFFFF;
+      border-color: #18181D;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin: 14px 0 8px;
+    }
+
+    .world-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .world-card {
+      border: 1.5px solid rgba(24, 24, 29, 0.12);
+      background: #F9F8FB;
+      border-radius: 12px;
+      padding: 8px 10px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .world-card.active {
+      border-color: #18181D;
+      background: #FFFFFF;
+      box-shadow: 0 0 0 1.5px #18181D;
+    }
+
+    .world-card-name {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .world-strip {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      height: 10px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .vision-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .vision-btn {
+      border: 1.5px solid rgba(24, 24, 29, 0.12);
+      background: #F9F8FB;
+      border-radius: 12px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: left;
+      color: var(--ink);
+    }
+
+    .vision-btn.active {
+      border-color: #18181D;
+      background: #FFFFFF;
+      box-shadow: 0 0 0 1.5px #18181D;
+    }
+
+    .vision-name {
+      font-size: 13px;
+      font-weight: 750;
+    }
+
+    .vision-desc {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(24, 24, 29, 0.08);
+    }
+
+    .setting-row:last-child {
+      border-bottom: none;
+    }
+
+    .setting-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .setting-name {
+      font-size: 13.5px;
+      font-weight: 750;
+    }
+
+    .setting-sub {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.3;
+    }
+
+    .toggle {
+      position: relative;
+      width: 44px;
+      height: 26px;
+      border-radius: 999px;
+      background: #D5D3DC;
+      border: none;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.16s ease;
+      padding: 0;
+    }
+
+    .toggle::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+      transition: transform 0.16s ease;
+    }
+
+    .toggle.on {
+      background: #18181D;
+    }
+
+    .toggle.on::after {
+      transform: translateX(18px);
+    }
+
+    .guide-item {
+      display: flex;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(24, 24, 29, 0.08);
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--ink-muted);
+    }
+
+    .guide-item:last-child {
+      border-bottom: none;
+    }
+
+    .guide-item strong {
+      color: var(--ink);
+    }
+
+    .guide-badge {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: #F0EFF4;
+      color: #18181D;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .stat-box {
+      background: #F6F5F8;
+      border-radius: 12px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+
+    .stat-box-val {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .stat-box-lbl {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    @keyframes pulseAmber {
+      0%, 100% {
+        box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5px var(--amber), 3px 5px 0px var(--shadow-tile);
+      }
+      50% {
+        box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 7px rgba(229, 142, 16, 0.72), 3px 5px 0px var(--shadow-tile);
+      }
+    }
+
+    @keyframes pulseAmberShade {
+      0%, 100% {
+        box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5px var(--amber), 3px 6px 0px var(--shadow-tile);
+      }
+      50% {
+        box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 7.5px rgba(229, 142, 16, 0.78), 3px 6px 0px var(--shadow-tile);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cell, .pad-btn, .tool-btn, .icon-btn, .ref-seg, .note-dot, .board-slab {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+<canvas id="landscapeCanvas"></canvas>
+
+<div class="app-shell">
+  <header class="top-bar">
+    <div class="brand-wrap">
+      <h1 class="brand-title">Chromadoku</h1>
+      <span id="worldSubtitle" class="world-subtitle">Red Wind · Easy</span>
+    </div>
+    <div class="top-actions">
+      <button id="btnThemes" class="icon-btn" type="button" aria-label="Worlds and Accessibility" title="Worlds and Accessibility">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+      </button>
+      <button id="btnGuide" class="icon-btn" type="button" aria-label="Quick Guide" title="Quick Guide">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+      </button>
+      <button id="btnSettings" class="icon-btn" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button id="btnNew" class="icon-btn" type="button" aria-label="New Game" title="New Game">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="status-strip">
+    <div class="pill-group">
+      <div id="pillDifficulty" class="stat-pill clickable">Easy</div>
+      <div id="pillLeft" class="stat-pill">Left: 41</div>
+    </div>
+    <button id="btnPause" class="stat-pill clickable" type="button" aria-label="Pause or Resume">
+      <svg id="pauseIcon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+      <span id="timerText">00:00</span>
+    </button>
+  </div>
+
+  <main class="board-stage">
+    <div id="boardSlab" class="board-slab" role="grid" aria-label="Chromadoku board">
+      <div id="pauseVeil" class="pause-veil">
+        <h2>Paused</h2>
+        <button id="btnResume" class="primary-btn" style="max-width: 180px;" type="button">Resume</button>
+      </div>
+    </div>
+  </main>
+
+  <div id="modeBanner" class="mode-banner" role="status" aria-live="polite"></div>
+
+  <section class="bottom-dock">
+    <div id="refScale" class="ref-scale" aria-hidden="true"></div>
+    <div id="palettePad" class="palette-pad" role="group" aria-label="Color shades"></div>
+    <div class="toolbar">
+      <button id="btnUndo" class="tool-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        <span>Undo</span>
+      </button>
+      <button id="btnErase" class="tool-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+        <span>Erase</span>
+      </button>
+      <button id="btnNotes" class="tool-btn" type="button">
+        <span id="notesBadge" class="btn-badge">OFF</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span>Notes</span>
+      </button>
+      <button id="btnHint" class="tool-btn" type="button">
+        <span id="hintBadge" class="btn-badge amber">3</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+        <span>Hint</span>
+      </button>
+    </div>
+  </section>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<div id="modalNew" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="titleNew">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="titleNew" class="modal-title">New Game</h2>
+      <button class="modal-close" data-close="modalNew" type="button">&times;</button>
+    </div>
+    <div class="section-label" style="margin-top:0;">Choose Difficulty</div>
+    <div class="btn-row" id="diffSelector">
+      <button class="diff-btn" data-diff="easy" type="button">Easy</button>
+      <button class="diff-btn" data-diff="medium" type="button">Medium</button>
+      <button class="diff-btn" data-diff="hard" type="button">Hard</button>
+    </div>
+    <div class="btn-stack">
+      <button id="btnStartNew" class="primary-btn" type="button">Start New Puzzle</button>
+      <button id="btnRetrySame" class="secondary-btn" type="button">Retry Current Puzzle</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalThemes" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="titleThemes">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="titleThemes" class="modal-title">Worlds &amp; Accessibility</h2>
+      <button class="modal-close" data-close="modalThemes" type="button">&times;</button>
+    </div>
+    <div class="section-label" style="margin-top:0;">Color Worlds</div>
+    <div id="worldGrid" class="world-grid"></div>
+    <div class="section-label">Vision Profile</div>
+    <div id="visionGrid" class="vision-grid"></div>
+    <div class="setting-row" style="margin-top:8px;">
+      <div class="setting-text">
+        <span class="setting-name">Enhanced contrast</span>
+        <span class="setting-sub">Wider brightness separation between adjacent shades.</span>
+      </div>
+      <button id="togContrast" class="toggle" type="button" aria-label="Enhanced contrast"></button>
+    </div>
+  </div>
+</div>
+
+<div id="modalSettings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="titleSettings">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="titleSettings" class="modal-title">Settings</h2>
+      <button class="modal-close" data-close="modalSettings" type="button">&times;</button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <span class="setting-name">Color-first placement</span>
+        <span class="setting-sub">Pick a shade below to highlight matching tiles, then tap cells to place or replace.</span>
+      </div>
+      <button id="togColorFirst" class="toggle" type="button" aria-label="Color-first placement"></button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <span class="setting-name">Auto-clear notes</span>
+        <span class="setting-sub">Unconditionally removes a shade from row, column, and box notes once placed.</span>
+      </div>
+      <button id="togAutoNotes" class="toggle" type="button" aria-label="Auto-clear notes"></button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <span class="setting-name">Sound &amp; vibration</span>
+        <span class="setting-sub">Soft audio chimes and gentle haptic feedback on taps.</span>
+      </div>
+      <button id="togSound" class="toggle" type="button" aria-label="Sound and vibration"></button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <span class="setting-name">Bottom color scale</span>
+        <span class="setting-sub">Shows the continuous 1–9 shade strip above the pad.</span>
+      </div>
+      <button id="togRefScale" class="toggle" type="button" aria-label="Bottom color scale"></button>
+    </div>
+    <div class="btn-stack">
+      <button id="btnOpenAccessibility" class="secondary-btn" type="button">Accessibility / Color Blind Profiles</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalGuide" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="titleGuide">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="titleGuide" class="modal-title">Quick Guide</h2>
+      <button class="modal-close" data-close="modalGuide" type="button">&times;</button>
+    </div>
+    <div class="guide-item">
+      <span class="guide-badge">1</span>
+      <div><strong>100% colors, zero numbers:</strong> Every row, column, and 3&times;3 island must contain all 9 unique shades of the world palette.</div>
+    </div>
+    <div class="guide-item">
+      <span class="guide-badge">&#9733;</span>
+      <div><strong>No automatic error flagging:</strong> There is no mistake counter or red warning. Every placement is accepted so you discover and resolve conflicts by playing.</div>
+    </div>
+    <div class="guide-item">
+      <span class="guide-badge">&#8634;</span>
+      <div><strong>Color-first &amp; direct replace:</strong> Pick a shade below to highlight placed matches. Tap an empty cell to place it, tap any non-fixed filled tile with a different shade to <strong>replace</strong> it in one tap, or tap the same shade / use <strong>Erase</strong> to clear it.</div>
+    </div>
+    <div class="guide-item">
+      <span class="guide-badge">&#9998;</span>
+      <div><strong>Notes mode:</strong> Toggle <strong>Notes</strong> ON, pick a shade, and tap empty cells to mark or remove mini-shade pencil marks inside each cell.</div>
+    </div>
+    <div class="guide-item">
+      <span class="guide-badge">?</span>
+      <div><strong>2-step Hint (3 per game):</strong> The 1st tap highlights a suggested cell for free. The 2nd tap reveals its shade below for you to place manually.</div>
+    </div>
+    <div class="guide-item">
+      <span class="guide-badge">&#9672;</span>
+      <div><strong>Accessibility:</strong> Open the palette icon for 8 color worlds, 5 color-blindness profiles with vector symbols, and Enhanced Contrast mode.</div>
+    </div>
+    <div class="btn-stack">
+      <button class="primary-btn" data-close="modalGuide" type="button">Got it</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalVictory" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="titleVictory">
+  <div class="modal-card" style="text-align:center;">
+    <h2 id="titleVictory" class="modal-title">Harmony Complete</h2>
+    <p id="victorySub" style="font-size:13px;color:var(--ink-muted);margin:6px 0 0;">Every row, column, and island is in pure harmony.</p>
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div id="vicDiff" class="stat-box-val">Easy</div>
+        <div class="stat-box-lbl">Difficulty</div>
+      </div>
+      <div class="stat-box">
+        <div id="vicTime" class="stat-box-val">00:00</div>
+        <div class="stat-box-lbl">Time</div>
+      </div>
+      <div class="stat-box">
+        <div id="vicHints" class="stat-box-val">0/3</div>
+        <div class="stat-box-lbl">Hints used</div>
+      </div>
+    </div>
+    <div class="btn-stack">
+      <button id="btnNextPuzzle" class="primary-btn" type="button">Play Again</button>
+      <button class="secondary-btn" data-close="modalVictory" type="button">Admire Board</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (() => {
+    "use strict";
+
+    const STORAGE_KEY = "chromasudoku_v3_diorama";
+    const DIFF_CLUES = { easy: 40, medium: 32, hard: 25 };
+    const DIFF_LABELS = { easy: "Easy", medium: "Medium", hard: "Hard" };
+    const MAX_HINTS = 3;
+
+    const STANDARD_WORLDS = [
+      {
+        id: "vento_rosso",
+        name: "Red Wind",
+        archetype: "alpine",
+        normal: ["#FFF0EB","#FFD4C6","#FFA992","#FF7861","#F0443B","#D11F2E","#A60F28","#70061E","#380415"],
+        high: ["#FFF6EE","#FFD0B0","#FF9866","#FF5B3A","#EB2628","#C70C36","#960534","#61002B","#2B0018"],
+        atmo: {
+          skyTop: "#7B3A46", skyMid: "#C97D82", skyLow: "#F0D2CE",
+          glow: "rgba(255,224,212,0.52)",
+          mat1: "#8E4350", mat2: "#B86670", mat3: "#DA9396", mat4: "#EBB8B6",
+          matAccent: "#F9DDD8", matShadow: "rgba(92,30,44,0.24)",
+          fogColor: "rgba(240,210,206,0.55)",
+          slab: "#F1DAD6", tray: "rgba(255,255,255,0.94)", empty: "transparent",
+          emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+          shadowBoard: "rgba(92,30,44,0.28)", shadowTile: "rgba(92,30,44,0.24)",
+          darkHeader: true
+        }
+      },
+      {
+        id: "sole_doro",
+        name: "Golden Sun",
+        archetype: "dunes",
+        normal: ["#FFFBE6","#FFECB3","#FFD670","#FFB83D","#F2911D","#D6680E","#AD4408","#752905","#3B1504"],
+        high: ["#FFFCE0","#FFF099","#FFD84A","#FFB01F","#FA7E0D","#D94F08","#AD2E08","#701706","#330B04"],
+        atmo: {
+          skyTop: "#A67638", skyMid: "#E0B66B", skyLow: "#F7E7C6",
+          glow: "rgba(255,246,208,0.62)",
+          mat1: "#BA8943", mat2: "#D8A95C", mat3: "#EAC682", mat4: "#F4DBA6",
+          matAccent: "#FFF0CC", matShadow: "rgba(107,68,22,0.22)",
+          fogColor: "rgba(247,231,198,0.58)",
+          slab: "#F4E5C8", tray: "rgba(255,255,255,0.94)", empty: "transparent",
+          emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+          shadowBoard: "rgba(107,68,22,0.26)", shadowTile: "rgba(107,68,22,0.22)",
+          darkHeader: false
+        }
+      },
+      {
+        id: "brezzamarina",
+        name: "Sea Breeze",
+        archetype: "archipelago",
+        normal: ["#EDF9FC","#C9EDF7","#90DAF0","#52BBE3","#2695D1","#1470BA","#134C9E","#102D70","#0A143B"],
+        high: ["#EDFCFA","#B9F0EB","#72DCEE","#30B6E8","#1688E0","#135CC9","#1737A3","#151E73","#090B36"],
+        atmo: {
+          skyTop: "#3A5F8A", skyMid: "#82ACC9", skyLow: "#D4E8F2",
+          glow: "rgba(222,244,255,0.56)",
+          mat1: "#49719C", mat2: "#6F9BBC", mat3: "#9BC2DA", mat4: "#BDD9EB",
+          matAccent: "#E0F1FA", matShadow: "rgba(24,52,92,0.24)",
+          fogColor: "rgba(212,232,242,0.55)",
+          slab: "#D6E6F0", tray: "rgba(255,255,255,0.94)", empty: "transparent",
+          emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+          shadowBoard: "rgba(24,52,92,0.28)", shadowTile: "rgba(24,52,92,0.22)",
+          darkHeader: true
+        }
+      },
+      {
+        id: "nebbia_viola",
+        name: "Violet Mist",
+        archetype: "spires",
+        normal: ["#F6F0FD","#E5D0FA","#CDA3F5","#B070EB","#9143DE","#7222C4","#54119C","#380869","#1F0533"],
+        high: ["#FBF0FC","#EFC8F7","#D992F2","#BC59E8","#982EDE","#7214C7","#4B08A3","#2C046E","#170236"],
+        atmo: {
+          skyTop: "#4B3B6B", skyMid: "#947DB5", skyLow: "#DDD2EB",
+          glow: "rgba(238,224,255,0.52)",
+          mat1: "#5E4B82", mat2: "#836BA8", mat3: "#AD96CC", mat4: "#C9B9E0",
+          matAccent: "#E8DFF5", matShadow: "rgba(48,30,82,0.24)",
+          fogColor: "rgba(221,210,235,0.54)",
+          slab: "#E2D9EC", tray: "rgba(255,255,255,0.94)", empty: "transparent",
+          emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+          shadowBoard: "rgba(48,30,82,0.28)", shadowTile: "rgba(48,30,82,0.22)",
+          darkHeader: true
+        }
+      },
+      {
+        id: "bosco_silente",
+        name: "Silent Forest",
+        archetype: "alpine",
+        normal: ["#F0FAEE","#D0EFC7","#9EDF90","#65C75E","#34AB48","#188A46","#0D6941","#084632","#05271D"],
+        high: ["#F4FCE8","#D4F4A2","#A0E460","#59CF44","#21AE45","#0C8A52","#066452","#044040","#032227"],
+        atmo: {
+          skyTop: "#3A6454", skyMid: "#82B09C", skyLow: "#D5E8DF",
+          glow: "rgba(226,248,236,0.54)",
+          mat1: "#497866", mat2: "#6F9E8A", mat3: "#9BC4B2", mat4: "#BFDCD0",
+          matAccent: "#E2F2EA", matShadow: "rgba(24,62,48,0.22)",
+          fogColor: "rgba(213,232,223,0.55)",
+          slab: "#D8E8DF", tray: "rgba(255,255,255,0.94)", empty: "transparent",
+          emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+          shadowBoard: "rgba(24,62,48,0.26)", shadowTile: "rgba(24,62,48,0.21)",
+          darkHeader: true
+        }
+      },
+      {
+        id: "terra_calda",
+        name: "Warm Earth",
+        archetype: "viaduct",
+        normal: ["#FFF3EB","#FFD9C2","#FFB48C","#F58656","#DF5D32","#BD3E1D","#942912","#63190B","#330D06"],
+        high: ["#FFF6EC","#FFD2AE","#FFA26B","#F26E38","#DB451A","#B52B0F","#8A1B0A","#5C1006","#2E0703"],
+        atmo: {
+          skyTop: "#85483B", skyMid: "#D18D76", skyLow: "#F2D8CB",
+          glow: "rgba(255,230,212,0.54)",
+          mat1: "#9C5949", mat2: "#C27A64", mat3: "#DEA28E", mat4: "#ECC1B1",
+          matAccent: "#FAE2D7", matShadow: "rgba(96,40,26,0.23)",
+          fogColor: "rgba(242,216,203,0.55)",
+          slab: "#F0DDD2", tray: "rgba(255,255,255,0.94)", empty: "transparent",
+          emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+          shadowBoard: "rgba(96,40,26,0.27)", shadowTile: "rgba(96,40,26,0.22)",
+          darkHeader: true
+        }
+      },
+      {
+        id: "laguna_chiara",
+        name: "Clear Lagoon",
+        archetype: "archipelago",
+        normal: ["#EDFDFB","#C3F5EE","#8AE5DB","#4CCEC4","#1EB1AA","#108D8C","#0B696E","#084750","#05252D"],
+        high: ["#F0FFFC","#B6F7EC","#6EE8D7","#2ACDC0","#0EAEA6","#098588","#075F69","#053D48","#031E27"],
+        atmo: {
+          skyTop: "#2E666B", skyMid: "#77B5B8", skyLow: "#D0ECEB",
+          glow: "rgba(218,252,250,0.56)",
+          mat1: "#3C7A80", mat2: "#62A3A6", mat3: "#92C9CA", mat4: "#B9E0E0",
+          matAccent: "#DFF5F5", matShadow: "rgba(20,64,68,0.22)",
+          fogColor: "rgba(208,236,235,0.56)",
+          slab: "#D3EAE9", tray: "rgba(255,255,255,0.94)", empty: "transparent",
+          emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+          shadowBoard: "rgba(20,64,68,0.26)", shadowTile: "rgba(20,64,68,0.21)",
+          darkHeader: true
+        }
+      },
+      {
+        id: "petalo_dalba",
+        name: "Dawn Petal",
+        archetype: "spires",
+        normal: ["#FFF0F5","#FFD0E1","#FFA1C5","#F56CA4","#E53F83","#C71D65","#9A0F4E","#690736","#36041E"],
+        high: ["#FFF2F0","#FFC9D5","#FF92B3","#F35190","#E32078","#BF0B6C","#8C055D","#5A0247","#2C0129"],
+        atmo: {
+          skyTop: "#7A3D58", skyMid: "#CA83A1", skyLow: "#F0D4E0",
+          glow: "rgba(255,226,238,0.54)",
+          mat1: "#914C6B", mat2: "#B96F90", mat3: "#DA9CB7", mat4: "#EBBDCE",
+          matAccent: "#FAE0EB", matShadow: "rgba(88,30,58,0.23)",
+          fogColor: "rgba(240,212,224,0.55)",
+          slab: "#F0D9E3", tray: "rgba(255,255,255,0.94)", empty: "transparent",
+          emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+          shadowBoard: "rgba(88,30,58,0.27)", shadowTile: "rgba(88,30,58,0.22)",
+          darkHeader: true
+        }
+      }
+    ];
+
+    const GRAY_ATMO = {
+      skyTop: "#3A3A40", skyMid: "#7A7A84", skyLow: "#D8D8DE",
+      glow: "rgba(255,255,255,0.45)",
+      mat1: "#4C4C54", mat2: "#6E6E78", mat3: "#9898A2", mat4: "#BDBDC6",
+      matAccent: "#EAEAEF", matShadow: "rgba(20,20,24,0.26)",
+      fogColor: "rgba(216,216,222,0.55)",
+      slab: "#DCDBE0", tray: "rgba(255,255,255,0.96)", empty: "transparent",
+      emptyHl: "rgba(24,24,29,0.03)", emptySel: "rgba(24,24,29,0.065)",
+      shadowBoard: "rgba(20,20,24,0.28)", shadowTile: "rgba(20,20,24,0.22)",
+      darkHeader: true
+    };
+
+    const VISION_PROFILES = [
+      {
+        id: "standard",
+        name: "Standard",
+        desc: "Original 8 world ramps without symbols.",
+        useSymbols: false,
+        palettes: null
+      },
+      {
+        id: "protanopia",
+        name: "Protanopia",
+        desc: "Safe Blue-Gold & Calibrated Indigo + symbols.",
+        useSymbols: true,
+        palettes: [
+          {
+            name: "Safe Blue-Gold",
+            normal: ["#FFFBE6","#F7E8A4","#E2CC68","#B5C08A","#6CA3C6","#347DB7","#1D5494","#113067","#081534"],
+            high: ["#FFFDE0","#FCEB88","#E5C845","#98B68B","#5099C8","#2070B6","#13478F","#0B2661","#050E2C"],
+            atmo: STANDARD_WORLDS[2].atmo
+          },
+          {
+            name: "Calibrated Indigo",
+            normal: ["#F2F6FC","#D5E2F5","#ABC6EB","#7CA4DE","#4D7FCC","#2B5DB2","#1B3E88","#10245A","#07112E"],
+            high: ["#F5F8FF","#CCDEFA","#99BBF2","#6594E3","#396DD1","#1E4CB2","#123080","#0A1B52","#040A27"],
+            atmo: STANDARD_WORLDS[3].atmo
+          }
+        ]
+      },
+      {
+        id: "deuteranopia",
+        name: "Deuteranopia",
+        desc: "Safe Blue-Amber & Cyan-Indigo + symbols.",
+        useSymbols: true,
+        palettes: [
+          {
+            name: "Safe Blue-Amber",
+            normal: ["#FFF7E0","#FFE19C","#F4C058","#C5AC7B","#6A9EC9","#3376B8","#1C4F94","#102E67","#071434"],
+            high: ["#FFF9DB","#FFDE7E","#F4B638","#B3A37C","#4C90CA","#1F68B6","#12418D","#0A235F","#040D29"],
+            atmo: STANDARD_WORLDS[1].atmo
+          },
+          {
+            name: "Cyan-Indigo",
+            normal: ["#EDFAFC","#C5EEF7","#8CDAEB","#50BDDF","#2797CA","#196EB1","#1B4892","#162969","#0B1236"],
+            high: ["#F0FCFF","#BAEEF7","#71D5EB","#31B2DC","#1688C5","#125EAB","#163A8A","#111D61","#060A2E"],
+            atmo: STANDARD_WORLDS[6].atmo
+          }
+        ]
+      },
+      {
+        id: "tritanopia",
+        name: "Tritanopia",
+        desc: "Safe Red-Teal & Magenta-Turquoise + symbols.",
+        useSymbols: true,
+        palettes: [
+          {
+            name: "Safe Red-Teal",
+            normal: ["#FFF0F2","#FFC6CF","#FF8FA2","#F05574","#CA2750","#8C3961","#347883","#134D57","#06242C"],
+            high: ["#FFF2F4","#FFBBC6","#FF7B93","#E94064","#BD1945","#7B2E57","#226E7B","#0B4350","#031B24"],
+            atmo: STANDARD_WORLDS[0].atmo
+          },
+          {
+            name: "Magenta-Turquoise",
+            normal: ["#EDFDFB","#C0F5EE","#83E2D7","#45C5BB","#209C97","#8A4876","#B6235E","#7B0E3B","#3B051C"],
+            high: ["#F0FFFC","#B1F7ED","#67E2D3","#26C0B4","#108F8A","#803A6C","#B11554","#710632","#310216"],
+            atmo: STANDARD_WORLDS[7].atmo
+          }
+        ]
+      },
+      {
+        id: "acromatopsia",
+        name: "Achromatopsia",
+        desc: "Calibrated Grays + geometric symbols.",
+        useSymbols: true,
+        palettes: [
+          {
+            name: "Calibrated Grays",
+            normal: ["#FAFAFA","#E3E3E7","#C6C6CD","#A4A4AE","#80808B","#5E5E69","#404048","#26262C","#101014"],
+            high: ["#FFFFFF","#DFDFE4","#C0C0C8","#9C9CA6","#767680","#53535D","#36363E","#1D1D23","#08080B"],
+            atmo: GRAY_ATMO
+          }
+        ]
+      }
+    ];
+
+    const GEO_SYMBOLS = [
+      '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="currentColor"/></svg>',
+      '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="3.2"/></svg>',
+      '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>',
+      '<svg viewBox="0 0 24 24"><polygon points="12,3.5 20.5,12 12,20.5 3.5,12" fill="currentColor"/></svg>',
+      '<svg viewBox="0 0 24 24"><polygon points="12,4 20.5,19 3.5,19" fill="currentColor"/></svg>',
+      '<svg viewBox="0 0 24 24"><polygon points="3.5,5 20.5,5 12,20" fill="currentColor"/></svg>',
+      '<svg viewBox="0 0 24 24"><path d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6z" fill="currentColor"/></svg>',
+      '<svg viewBox="0 0 24 24"><polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="currentColor"/></svg>',
+      '<svg viewBox="0 0 24 24"><path d="M12 2.5L14.6 9.4 21.5 12 14.6 14.6 12 21.5 9.4 14.6 2.5 12 9.4 9.4z" fill="currentColor"/></svg>'
+    ];
+
+    const defaultSettings = {
+      worldId: "vento_rosso",
+      visionId: "standard",
+      visionPaletteIdx: 0,
+      enhancedContrast: false,
+      colorFirst: true,
+      autoNotes: true,
+      sound: true,
+      refScale: true
+    };
+
+    let state = {
+      difficulty: "easy",
+      givens: new Array(81).fill(0),
+      solution: new Array(81).fill(0),
+      board: new Array(81).fill(0),
+      notes: Array.from({ length: 81 }, () => []),
+      history: [],
+      selected: -1,
+      activeColor: 0,
+      notesMode: false,
+      eraseMode: false,
+      hintsUsed: 0,
+      hintStage: 0,
+      hintCell: -1,
+      hintVal: 0,
+      seconds: 0,
+      paused: false,
+      won: false,
+      bestTimes: { easy: null, medium: null, hard: null },
+      settings: { ...defaultSettings }
+    };
+
+    let timerHandle = null;
+    let toastTimer = null;
+    let audioCtx = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    const cellEls = [];
+    const blockEls = [];
+    const padBtnEls = [];
+    const refSegEls = [];
+
+    function getWorld() {
+      return STANDARD_WORLDS.find((w) => w.id === state.settings.worldId) || STANDARD_WORLDS[0];
+    }
+
+    function getVision() {
+      return VISION_PROFILES.find((v) => v.id === state.settings.visionId) || VISION_PROFILES[0];
+    }
+
+    function getActiveAtmo() {
+      const v = getVision();
+      if (v.palettes && v.palettes.length > 0) {
+        const idx = Math.min(state.settings.visionPaletteIdx || 0, v.palettes.length - 1);
+        return v.palettes[idx].atmo || getWorld().atmo;
+      }
+      return getWorld().atmo;
+    }
+
+    function getActivePaletteName() {
+      const v = getVision();
+      if (v.palettes && v.palettes.length > 0) {
+        const idx = Math.min(state.settings.visionPaletteIdx || 0, v.palettes.length - 1);
+        return v.palettes[idx].name;
+      }
+      return getWorld().name;
+    }
+
+    function getActivePalette() {
+      const v = getVision();
+      if (v.palettes && v.palettes.length > 0) {
+        const idx = Math.min(state.settings.visionPaletteIdx || 0, v.palettes.length - 1);
+        const p = v.palettes[idx];
+        return state.settings.enhancedContrast ? p.high : p.normal;
+      }
+      const w = getWorld();
+      return state.settings.enhancedContrast ? w.high : w.normal;
+    }
+
+    function getLuminance(hex) {
+      const h = hex.replace("#", "");
+      const r = parseInt(h.slice(0, 2), 16) / 255;
+      const g = parseInt(h.slice(2, 4), 16) / 255;
+      const b = parseInt(h.slice(4, 6), 16) / 255;
+      const lin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    }
+
+    function isLightHex(hex) {
+      const h = hex.replace("#", "");
+      const r = parseInt(h.slice(0, 2), 16);
+      const g = parseInt(h.slice(2, 4), 16);
+      const b = parseInt(h.slice(4, 6), 16);
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 158;
+    }
+
+    function ensureAudio() {
+      if (!state.settings.sound) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playSound(kind) {
+      try {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        if (kind === "win") {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            const start = ctx.currentTime + i * 0.1;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.06, start);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.29);
+          });
+          return;
+        }
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        if (kind === "place") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(480, ctx.currentTime);
+          gain.gain.setValueAtTime(0.05, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.08);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.085);
+        } else {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(340, ctx.currentTime);
+          gain.gain.setValueAtTime(0.032, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.045);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.05);
+        }
+      } catch (_) {}
+    }
+
+    function haptic(ms = 10) {
+      if (!state.settings.sound) return;
+      try {
+        if (navigator.vibrate) navigator.vibrate(ms);
+      } catch (_) {}
+    }
+
+    function showToast(msg, duration = 2400) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), duration);
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function isValidPlacement(grid, idx, val) {
+      const r = Math.floor(idx / 9);
+      const c = idx % 9;
+      const br = Math.floor(r / 3) * 3;
+      const bc = Math.floor(c / 3) * 3;
+      for (let i = 0; i < 9; i++) {
+        if (grid[r * 9 + i] === val) return false;
+        if (grid[i * 9 + c] === val) return false;
+        const bi = (br + Math.floor(i / 3)) * 9 + (bc + (i % 3));
+        if (grid[bi] === val) return false;
+      }
+      return true;
+    }
+
+    function solveBoard(grid) {
+      let bestIdx = -1;
+      let bestCands = null;
+      for (let i = 0; i < 81; i++) {
+        if (grid[i] !== 0) continue;
+        const cands = [];
+        for (let v = 1; v <= 9; v++) {
+          if (isValidPlacement(grid, i, v)) cands.push(v);
+        }
+        if (cands.length === 0) return false;
+        if (!bestCands || cands.length < bestCands.length) {
+          bestCands = cands;
+          bestIdx = i;
+          if (cands.length === 1) break;
+        }
+      }
+      if (bestIdx === -1) return true;
+      shuffle(bestCands);
+      for (let k = 0; k < bestCands.length; k++) {
+        grid[bestIdx] = bestCands[k];
+        if (solveBoard(grid)) return true;
+        grid[bestIdx] = 0;
+      }
+      return false;
+    }
+
+    function countSolutions(grid, limit = 2) {
+      let bestIdx = -1;
+      let bestCands = null;
+      for (let i = 0; i < 81; i++) {
+        if (grid[i] !== 0) continue;
+        const cands = [];
+        for (let v = 1; v <= 9; v++) {
+          if (isValidPlacement(grid, i, v)) cands.push(v);
+        }
+        if (cands.length === 0) return 0;
+        if (!bestCands || cands.length < bestCands.length) {
+          bestCands = cands;
+          bestIdx = i;
+          if (cands.length === 1) break;
+        }
+      }
+      if (bestIdx === -1) return 1;
+      let count = 0;
+      for (let k = 0; k < bestCands.length; k++) {
+        grid[bestIdx] = bestCands[k];
+        count += countSolutions(grid, limit - count);
+        grid[bestIdx] = 0;
+        if (count >= limit) break;
+      }
+      return count;
+    }
+
+    function generatePuzzle(difficulty) {
+      const solved = new Array(81).fill(0);
+      solveBoard(solved);
+      const givens = solved.slice();
+      const targetClues = DIFF_CLUES[difficulty] || 40;
+      const indices = shuffle([...Array(81).keys()]);
+      let clues = 81;
+      for (let k = 0; k < indices.length && clues > targetClues; k++) {
+        const idx = indices[k];
+        const backup = givens[idx];
+        givens[idx] = 0;
+        const copy = givens.slice();
+        if (countSolutions(copy, 2) !== 1) {
+          givens[idx] = backup;
+        } else {
+          clues--;
+        }
+      }
+      return { givens, solution: solved };
+    }
+
+    function getBoxIndex(idx) {
+      const r = Math.floor(idx / 9);
+      const c = idx % 9;
+      return Math.floor(r / 3) * 3 + Math.floor(c / 3);
+    }
+
+    function clearHint() {
+      state.hintStage = 0;
+      state.hintCell = -1;
+      state.hintVal = 0;
+    }
+
+    function saveState() {
+      try {
+        const payload = {
+          difficulty: state.difficulty,
+          givens: state.givens,
+          solution: state.solution,
+          board: state.board,
+          notes: state.notes,
+          selected: state.selected,
+          activeColor: state.activeColor,
+          hintsUsed: state.hintsUsed,
+          seconds: state.seconds,
+          won: state.won,
+          bestTimes: state.bestTimes,
+          settings: state.settings
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (_) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const p = JSON.parse(raw);
+        const givens = Array.isArray(p.givens) ? p.givens : p.puzzle;
+        if (!Array.isArray(givens) || givens.length !== 81) return false;
+        if (!Array.isArray(p.solution) || p.solution.length !== 81) return false;
+        if (!Array.isArray(p.board) || p.board.length !== 81) return false;
+
+        state.difficulty = DIFF_CLUES[p.difficulty] ? p.difficulty : "easy";
+        state.givens = givens;
+        state.solution = p.solution;
+        state.board = p.board;
+        state.notes = Array.isArray(p.notes) && p.notes.length === 81
+          ? p.notes.map((n) => Array.isArray(n) ? n : [])
+          : Array.from({ length: 81 }, () => []);
+        state.selected = typeof p.selected === "number" ? p.selected : -1;
+        state.activeColor = typeof p.activeColor === "number" ? p.activeColor : 0;
+        state.hintsUsed = typeof p.hintsUsed === "number" ? Math.min(MAX_HINTS, Math.max(0, p.hintsUsed)) : 0;
+        state.seconds = typeof p.seconds === "number" ? p.seconds : 0;
+        state.won = !!p.won;
+        if (p.bestTimes && typeof p.bestTimes === "object") {
+          state.bestTimes = { ...state.bestTimes, ...p.bestTimes };
+        }
+        const incomingSettings = p.settings || {};
+        state.settings = {
+          worldId: typeof incomingSettings.worldId === "string" ? incomingSettings.worldId : defaultSettings.worldId,
+          visionId: typeof incomingSettings.visionId === "string" ? incomingSettings.visionId : defaultSettings.visionId,
+          visionPaletteIdx: typeof incomingSettings.visionPaletteIdx === "number" ? incomingSettings.visionPaletteIdx : 0,
+          enhancedContrast: !!incomingSettings.enhancedContrast,
+          colorFirst: typeof incomingSettings.colorFirst === "boolean" ? incomingSettings.colorFirst : true,
+          autoNotes: typeof incomingSettings.autoNotes === "boolean" ? incomingSettings.autoNotes : true,
+          sound: typeof incomingSettings.sound === "boolean" ? incomingSettings.sound : true,
+          refScale: typeof incomingSettings.refScale === "boolean" ? incomingSettings.refScale : true
+        };
+        state.history = [];
+        state.paused = false;
+        state.eraseMode = false;
+        state.notesMode = false;
+        clearHint();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function startTimer() {
+      clearInterval(timerHandle);
+      timerHandle = setInterval(() => {
+        if (!state.paused && !state.won) {
+          state.seconds++;
+          $("timerText").textContent = formatTime(state.seconds);
+          if (state.seconds % 5 === 0) saveState();
+        }
+      }, 1000);
+    }
+
+    function applyThemeVars() {
+      const a = getActiveAtmo();
+      const w = getWorld();
+      const root = document.documentElement.style;
+      root.setProperty("--sky-top", a.skyTop);
+      root.setProperty("--sky-mid", a.skyMid);
+      root.setProperty("--sky-low", a.skyLow);
+      root.setProperty("--slab-bg", a.slab);
+      root.setProperty("--tray-bg", a.tray);
+      root.setProperty("--cell-empty", a.empty);
+      root.setProperty("--cell-empty-hl", a.emptyHl);
+      root.setProperty("--cell-empty-sel", a.emptySel);
+      root.setProperty("--shadow-board", a.shadowBoard);
+      root.setProperty("--shadow-tile", a.shadowTile);
+      document.documentElement.setAttribute("data-hc", state.settings.enhancedContrast ? "true" : "false");
+      if (a.darkHeader) {
+        root.setProperty("--ui-header-ink", "#FFFFFF");
+        root.setProperty("--ui-header-sub", "rgba(255, 255, 255, 0.86)");
+        root.setProperty("--ui-header-bg", "rgba(24, 24, 29, 0.24)");
+        root.setProperty("--ui-header-border", "rgba(255, 255, 255, 0.28)");
+      } else {
+        root.setProperty("--ui-header-ink", "#2B1E0E");
+        root.setProperty("--ui-header-sub", "rgba(43, 30, 14, 0.78)");
+        root.setProperty("--ui-header-bg", "rgba(255, 250, 236, 0.56)");
+        root.setProperty("--ui-header-border", "rgba(43, 30, 14, 0.2)");
+      }
+
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", a.skyTop);
+
+      $("worldSubtitle").textContent = `${getActivePaletteName()} · ${DIFF_LABELS[state.difficulty]}`;
+      $("pillDifficulty").textContent = DIFF_LABELS[state.difficulty];
+      landscape.setScene(a, w.archetype);
+    }
+
+    function buildBoardDOM() {
+      const slab = $("boardSlab");
+      const veil = $("pauseVeil");
+      slab.innerHTML = "";
+      cellEls.length = 0;
+      blockEls.length = 0;
+
+      for (let b = 0; b < 9; b++) {
+        const block = document.createElement("div");
+        block.className = "block-island";
+        blockEls.push(block);
+        const br = Math.floor(b / 3) * 3;
+        const bc = (b % 3) * 3;
+        for (let k = 0; k < 9; k++) {
+          const r = br + Math.floor(k / 3);
+          const c = bc + (k % 3);
+          const idx = r * 9 + c;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "cell is-empty";
+          btn.dataset.idx = String(idx);
+          btn.addEventListener("click", () => onCellTap(idx));
+          block.appendChild(btn);
+          cellEls[idx] = btn;
+        }
+        slab.appendChild(block);
+      }
+      slab.appendChild(veil);
+    }
+
+    function buildPaletteDOM() {
+      const scale = $("refScale");
+      const pad = $("palettePad");
+      scale.innerHTML = "";
+      pad.innerHTML = "";
+      refSegEls.length = 0;
+      padBtnEls.length = 0;
+
+      for (let v = 1; v <= 9; v++) {
+        const seg = document.createElement("div");
+        seg.className = "ref-seg";
+        scale.appendChild(seg);
+        refSegEls.push(seg);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pad-btn";
+        btn.dataset.val = String(v);
+        btn.setAttribute("aria-label", `Shade ${v}`);
+        btn.innerHTML = `<span class="shade-sym"></span><span class="shade-count"></span>`;
+        btn.addEventListener("click", () => onShadeTap(v));
+        pad.appendChild(btn);
+        padBtnEls.push(btn);
+      }
+    }
+
+    function getActiveFocusColor() {
+      if (state.eraseMode) return 0;
+      if (state.activeColor > 0) return state.activeColor;
+      if (!state.settings.colorFirst && state.selected >= 0 && state.board[state.selected] > 0) {
+        return state.board[state.selected];
+      }
+      return 0;
+    }
+
+    function countPlacedOnBoard(val) {
+      let n = 0;
+      for (let i = 0; i < 81; i++) {
+        if (state.board[i] === val) n++;
+      }
+      return n;
+    }
+
+    function countEmptyCells() {
+      let n = 0;
+      for (let i = 0; i < 81; i++) {
+        if (state.board[i] === 0) n++;
+      }
+      return n;
+    }
+
+    function renderBoard() {
+      const palette = getActivePalette();
+      const useSymbols = getVision().useSymbols;
+      const focusVal = (state.won || state.paused) ? 0 : getActiveFocusColor();
+
+      const selRow = state.selected >= 0 ? Math.floor(state.selected / 9) : -1;
+      const selCol = state.selected >= 0 ? state.selected % 9 : -1;
+      const selBox = state.selected >= 0 ? getBoxIndex(state.selected) : -1;
+      const showCellFirstGuides = !state.paused && !state.won && !state.settings.colorFirst && state.selected >= 0 && !state.eraseMode;
+
+      const hintRow = state.hintStage > 0 && state.hintCell >= 0 ? Math.floor(state.hintCell / 9) : -1;
+      const hintCol = state.hintStage > 0 && state.hintCell >= 0 ? state.hintCell % 9 : -1;
+      const hintBox = state.hintStage > 0 && state.hintCell >= 0 ? getBoxIndex(state.hintCell) : -1;
+
+      for (let b = 0; b < 9; b++) {
+        const bEl = blockEls[b];
+        bEl.classList.toggle("hl-box", showCellFirstGuides && selBox === b);
+        bEl.classList.toggle("hl-hint-unit", !state.paused && !state.won && state.hintStage > 0 && hintBox === b);
+      }
+
+      for (let idx = 0; idx < 81; idx++) {
+        const el = cellEls[idx];
+        const val = state.board[idx];
+        const isGiven = state.givens[idx] !== 0;
+        const r = Math.floor(idx / 9);
+        const c = idx % 9;
+        const b = getBoxIndex(idx);
+        const isSelected = idx === state.selected && !state.won && !state.paused && !state.settings.colorFirst;
+        const isHintCell = !state.won && !state.paused && state.hintStage > 0 && idx === state.hintCell;
+        const isHintUnit = !state.won && !state.paused && state.hintStage > 0 && (r === hintRow || c === hintCol || b === hintBox);
+
+        el.className = "cell";
+        el.innerHTML = "";
+
+        if (val > 0) {
+          const hex = palette[val - 1];
+          const ink = isLightHex(hex) ? "#18181D" : "#FFFFFF";
+          el.classList.add("is-filled");
+
+          const tile = document.createElement("div");
+          tile.className = "tile" + (getLuminance(hex) > 0.50 ? " light-edge" : "");
+          tile.style.background = hex;
+
+          if (focusVal > 0 && !state.won && !state.paused) {
+            if (val === focusVal) {
+              el.classList.add("hl-match");
+            } else {
+              el.classList.add("hl-dimmed");
+            }
+          }
+          if (isSelected) el.classList.add("hl-selected");
+          if (isHintCell) el.classList.add("hl-hint");
+
+          if (isGiven) {
+            const mark = document.createElement("span");
+            mark.className = "clue-mark";
+            mark.style.background = isLightHex(hex) ? "rgba(24,24,29,0.58)" : "rgba(255,255,255,0.78)";
+            tile.appendChild(mark);
+          }
+
+          if (useSymbols) {
+            const sym = document.createElement("span");
+            sym.className = "tile-symbol";
+            sym.style.color = ink;
+            sym.innerHTML = GEO_SYMBOLS[val - 1];
+            tile.appendChild(sym);
+          }
+          el.appendChild(tile);
+        } else {
+          el.classList.add("is-empty");
+          el.style.background = "";
+
+          if (showCellFirstGuides && (r === selRow || c === selCol || b === selBox)) {
+            el.classList.add("hl-line");
+          }
+          if (isHintUnit) el.classList.add("hl-hint-unit");
+          if (isSelected) el.classList.add("is-selected");
+          if (isHintCell) el.classList.add("hl-hint");
+
+          const cellNotes = state.notes[idx];
+          if (cellNotes && cellNotes.length > 0) {
+            const ng = document.createElement("div");
+            ng.className = "notes-grid";
+            for (let v = 1; v <= 9; v++) {
+              const dot = document.createElement("div");
+              if (cellNotes.includes(v)) {
+                dot.className = "note-dot";
+                dot.style.background = palette[v - 1];
+                if (focusVal === v) {
+                  dot.classList.add("note-active");
+                }
+              }
+              ng.appendChild(dot);
+            }
+            el.appendChild(ng);
+          }
+        }
+      }
+    }
+
+    function renderPalette() {
+      const palette = getActivePalette();
+      const useSymbols = getVision().useSymbols;
+      const focusVal = getActiveFocusColor();
+
+      $("refScale").classList.toggle("hidden", !state.settings.refScale);
+
+      for (let v = 1; v <= 9; v++) {
+        const hex = palette[v - 1];
+        const ink = isLightHex(hex) ? "#18181D" : "#FFFFFF";
+        const count = countPlacedOnBoard(v);
+        const isComplete = count === 9;
+        const isActive = focusVal === v && !state.won;
+        const isHintShade = state.hintStage === 2 && state.hintVal === v && !state.won;
+
+        const seg = refSegEls[v - 1];
+        seg.style.background = hex;
+        seg.classList.toggle("active", isActive || isHintShade);
+        seg.classList.toggle("complete", isComplete);
+
+        const btn = padBtnEls[v - 1];
+        btn.style.background = hex;
+        btn.style.color = ink;
+        btn.classList.toggle("notes-mode", state.notesMode);
+        btn.classList.toggle("is-active", isActive);
+        btn.classList.toggle("hl-hint", isHintShade);
+
+        const symEl = btn.querySelector(".shade-sym");
+        symEl.innerHTML = useSymbols ? GEO_SYMBOLS[v - 1] : "";
+        symEl.style.display = useSymbols ? "flex" : "none";
+
+        const cntEl = btn.querySelector(".shade-count");
+        cntEl.className = "shade-count";
+        if (count < 9) {
+          cntEl.textContent = String(9 - count);
+        } else if (count === 9) {
+          cntEl.textContent = "✓";
+        } else {
+          cntEl.textContent = "+" + String(count - 9);
+          cntEl.classList.add("over");
+        }
+      }
+    }
+
+    function renderStatusAndControls() {
+      $("timerText").textContent = formatTime(state.seconds);
+      $("pillLeft").textContent = `Left: ${countEmptyCells()}`;
+      $("pauseVeil").classList.toggle("show", state.paused);
+      $("pauseIcon").innerHTML = state.paused
+        ? '<polygon points="6,4 20,12 6,20"/>'
+        : '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
+
+      $("btnNotes").classList.toggle("active", state.notesMode);
+      $("notesBadge").textContent = state.notesMode ? "ON" : "OFF";
+      $("btnErase").classList.toggle("active", state.eraseMode);
+
+      const hintsRemaining = Math.max(0, MAX_HINTS - state.hintsUsed);
+      $("hintBadge").textContent = String(hintsRemaining);
+      $("btnHint").classList.toggle("dimmed", hintsRemaining <= 0 && state.hintStage === 0);
+      $("btnUndo").classList.toggle("dimmed", state.history.length === 0);
+
+      const banner = $("modeBanner");
+      banner.className = "mode-banner";
+      if (state.paused || state.won) {
+        banner.textContent = "";
+      } else if (state.eraseMode) {
+        banner.classList.add("show", "banner-erase");
+        banner.textContent = "Erase ON — tap any non-fixed tile or notes to remove it";
+      } else if (state.hintStage === 2) {
+        banner.classList.add("show", "banner-hint");
+        banner.textContent = "Shade revealed below — tap the highlighted cell to place it";
+      } else if (state.hintStage === 1) {
+        banner.classList.add("show", "banner-hint");
+        banner.textContent = "Suggested cell — tap Hint again to reveal its shade";
+      } else if (state.notesMode && state.settings.colorFirst && state.activeColor === 0) {
+        banner.classList.add("show");
+        banner.textContent = "Notes ON — pick a shade below, then tap empty cells to mark mini-shades";
+      } else if (state.notesMode && state.settings.colorFirst && state.activeColor > 0) {
+        banner.classList.add("show");
+        banner.textContent = "Notes ON — tap empty cells to toggle this mini-shade (no move committed)";
+      } else if (state.notesMode && !state.settings.colorFirst) {
+        banner.classList.add("show");
+        banner.textContent = "Notes ON — select an empty cell, then tap shades below to toggle mini-shades";
+      } else if (!state.notesMode && state.settings.colorFirst && state.activeColor > 0) {
+        banner.classList.add("show");
+        banner.textContent = "Shade selected — tap empty to place, non-fixed tile to replace, same shade to clear";
+      } else {
+        banner.textContent = "";
+      }
+    }
+
+    function renderAll() {
+      applyThemeVars();
+      renderBoard();
+      renderPalette();
+      renderStatusAndControls();
+    }
+
+    function pushUndo() {
+      state.history.push({
+        board: state.board.slice(),
+        notes: state.notes.map((n) => n.slice())
+      });
+      if (state.history.length > 80) state.history.shift();
+    }
+
+    function removeNote(idx, val) {
+      const arr = state.notes[idx];
+      const pos = arr.indexOf(val);
+      if (pos !== -1) arr.splice(pos, 1);
+    }
+
+    function clearMatchingNotes(idx, val) {
+      if (!state.settings.autoNotes) return;
+      const r = Math.floor(idx / 9);
+      const c = idx % 9;
+      const br = Math.floor(r / 3) * 3;
+      const bc = Math.floor(c / 3) * 3;
+      for (let i = 0; i < 9; i++) {
+        removeNote(r * 9 + i, val);
+        removeNote(i * 9 + c, val);
+        const bi = (br + Math.floor(i / 3)) * 9 + (bc + (i % 3));
+        removeNote(bi, val);
+      }
+    }
+
+    function toggleNote(idx, val) {
+      if (state.board[idx] !== 0 || state.givens[idx] !== 0) {
+        showToast("Clear this tile first to add notes");
+        return;
+      }
+      pushUndo();
+      const arr = state.notes[idx];
+      const pos = arr.indexOf(val);
+      if (pos === -1) {
+        arr.push(val);
+        arr.sort((a, b) => a - b);
+      } else {
+        arr.splice(pos, 1);
+      }
+      playSound("tap");
+      haptic(8);
+      renderBoard();
+      renderStatusAndControls();
+      saveState();
+    }
+
+    function isTrueSudokuHarmony() {
+      for (let r = 0; r < 9; r++) {
+        const seen = new Set();
+        for (let c = 0; c < 9; c++) {
+          const v = state.board[r * 9 + c];
+          if (v < 1 || v > 9 || seen.has(v)) return false;
+          seen.add(v);
+        }
+      }
+      for (let c = 0; c < 9; c++) {
+        const seen = new Set();
+        for (let r = 0; r < 9; r++) {
+          const v = state.board[r * 9 + c];
+          if (v < 1 || v > 9 || seen.has(v)) return false;
+          seen.add(v);
+        }
+      }
+      for (let b = 0; b < 9; b++) {
+        const seen = new Set();
+        const br = Math.floor(b / 3) * 3;
+        const bc = (b % 3) * 3;
+        for (let k = 0; k < 9; k++) {
+          const v = state.board[(br + Math.floor(k / 3)) * 9 + (bc + (k % 3))];
+          if (v < 1 || v > 9 || seen.has(v)) return false;
+          seen.add(v);
+        }
+      }
+      return true;
+    }
+
+    function checkVictory() {
+      for (let i = 0; i < 81; i++) {
+        if (state.board[i] === 0) return;
+      }
+      if (isTrueSudokuHarmony()) {
+        state.won = true;
+        state.activeColor = 0;
+        state.eraseMode = false;
+        state.notesMode = false;
+        clearHint();
+        const d = state.difficulty;
+        const prev = state.bestTimes[d];
+        if (prev === null || state.seconds < prev) {
+          state.bestTimes[d] = state.seconds;
+        }
+        $("vicDiff").textContent = DIFF_LABELS[d];
+        $("vicTime").textContent = formatTime(state.seconds);
+        $("vicHints").textContent = `${state.hintsUsed}/${MAX_HINTS}`;
+        playSound("win");
+        haptic(25);
+        openModal("modalVictory");
+        renderAll();
+        saveState();
+      } else {
+        showToast("Grid full, not in harmony yet — review rows, columns & boxes", 3400);
+      }
+    }
+
+    function commitTilePlacement(idx, val) {
+      if (state.givens[idx] !== 0) {
+        showToast("Fixed starting tile");
+        playSound("tap");
+        return;
+      }
+      pushUndo();
+      state.board[idx] = val;
+      state.notes[idx] = [];
+      clearMatchingNotes(idx, val);
+      if (state.hintCell === idx) clearHint();
+      playSound("place");
+      haptic(12);
+      renderBoard();
+      renderPalette();
+      renderStatusAndControls();
+      saveState();
+      checkVictory();
+    }
+
+    function clearCell(idx) {
+      if (state.givens[idx] !== 0) {
+        showToast("Fixed starting tile");
+        playSound("tap");
+        return;
+      }
+      if (state.board[idx] === 0 && state.notes[idx].length === 0) return;
+      pushUndo();
+      state.board[idx] = 0;
+      state.notes[idx] = [];
+      if (state.hintCell === idx) clearHint();
+      playSound("tap");
+      haptic(9);
+      renderBoard();
+      renderPalette();
+      renderStatusAndControls();
+      saveState();
+    }
+
+    function onCellTap(idx) {
+      if (state.paused || state.won) return;
+
+      if (state.eraseMode) {
+        clearCell(idx);
+        return;
+      }
+
+      const val = state.board[idx];
+      const isGiven = state.givens[idx] !== 0;
+
+      if (state.settings.colorFirst) {
+        if (state.notesMode) {
+          if (val > 0) {
+            showToast("Clear this tile first to add notes");
+            playSound("tap");
+            return;
+          }
+          if (state.activeColor > 0) {
+            toggleNote(idx, state.activeColor);
+          } else {
+            showToast("Pick a shade below first");
+          }
+          return;
+        }
+
+        if (state.activeColor > 0) {
+          if (isGiven) {
+            showToast("Fixed starting tile");
+            playSound("tap");
+            return;
+          }
+          if (val === 0) {
+            commitTilePlacement(idx, state.activeColor);
+          } else if (val !== state.activeColor) {
+            commitTilePlacement(idx, state.activeColor);
+          } else {
+            clearCell(idx);
+          }
+          return;
+        }
+
+        if (val > 0) {
+          state.activeColor = val;
+          playSound("tap");
+          haptic(8);
+          renderBoard();
+          renderPalette();
+          renderStatusAndControls();
+          saveState();
+        } else {
+          state.selected = idx;
+          playSound("tap");
+          renderBoard();
+          renderStatusAndControls();
+        }
+        return;
+      }
+
+      state.selected = idx;
+      playSound("tap");
+      haptic(8);
+      renderBoard();
+      renderPalette();
+      renderStatusAndControls();
+    }
+
+    function onShadeTap(val) {
+      if (state.paused || state.won) return;
+
+      if (state.eraseMode) {
+        state.eraseMode = false;
+      }
+
+      if (state.settings.colorFirst) {
+        if (state.activeColor === val) {
+          state.activeColor = 0;
+        } else {
+          state.activeColor = val;
+        }
+        playSound("tap");
+        haptic(8);
+        renderBoard();
+        renderPalette();
+        renderStatusAndControls();
+        saveState();
+        return;
+      }
+
+      if (state.selected < 0) {
+        showToast("Select a cell first");
+        return;
+      }
+      if (state.givens[state.selected] !== 0) {
+        showToast("Fixed starting tile");
+        playSound("tap");
+        return;
+      }
+      if (state.notesMode) {
+        toggleNote(state.selected, val);
+        return;
+      }
+      if (state.board[state.selected] === val) {
+        clearCell(state.selected);
+      } else {
+        commitTilePlacement(state.selected, val);
+      }
+    }
+
+    function onEraseTap() {
+      if (state.paused || state.won) return;
+
+      if (!state.settings.colorFirst && state.selected >= 0 && state.givens[state.selected] === 0 && (state.board[state.selected] > 0 || state.notes[state.selected].length > 0)) {
+        clearCell(state.selected);
+        return;
+      }
+
+      if (state.eraseMode) {
+        state.eraseMode = false;
+        playSound("tap");
+      } else {
+        state.eraseMode = true;
+        state.activeColor = 0;
+        state.notesMode = false;
+        showToast("Erase ON: tap any non-fixed tile to remove it");
+        playSound("tap");
+      }
+      haptic(10);
+      renderBoard();
+      renderPalette();
+      renderStatusAndControls();
+    }
+
+    function onNotesTap() {
+      if (state.paused || state.won) return;
+      state.notesMode = !state.notesMode;
+      if (state.notesMode) state.eraseMode = false;
+      playSound("tap");
+      haptic(10);
+      renderPalette();
+      renderStatusAndControls();
+    }
+
+    function onHintTap() {
+      if (state.paused || state.won) return;
+
+      if (state.hintStage === 0) {
+        let target = -1;
+        const empties = [];
+        for (let i = 0; i < 81; i++) {
+          if (state.board[i] === 0) empties.push(i);
+        }
+        if (empties.length > 0) {
+          target = empties[Math.floor(Math.random() * empties.length)];
+        } else {
+          for (let i = 0; i < 81; i++) {
+            if (state.givens[i] === 0 && state.board[i] !== state.solution[i]) {
+              target = i;
+              break;
+            }
+          }
+        }
+        if (target === -1) return;
+        state.hintStage = 1;
+        state.hintCell = target;
+        state.hintVal = 0;
+        if (!state.settings.colorFirst) state.selected = target;
+        showToast("Suggested cell — tap Hint again to reveal its shade");
+        playSound("tap");
+        haptic(10);
+        renderBoard();
+        renderStatusAndControls();
+        return;
+      }
+
+      if (state.hintStage === 1) {
+        if (state.hintsUsed >= MAX_HINTS) {
+          showToast("No hints left for this game (3/3 used)");
+          playSound("tap");
+          return;
+        }
+        state.hintsUsed++;
+        state.hintStage = 2;
+        state.hintVal = state.solution[state.hintCell];
+        if (state.settings.colorFirst) {
+          state.activeColor = state.hintVal;
+          state.eraseMode = false;
+          state.notesMode = false;
+        }
+        showToast("Shade revealed below — tap the highlighted cell to place it");
+        playSound("place");
+        haptic(14);
+        renderBoard();
+        renderPalette();
+        renderStatusAndControls();
+        saveState();
+        return;
+      }
+
+      showToast("Shade revealed below — tap the highlighted cell to place it");
+      playSound("tap");
+    }
+
+    function onUndoTap() {
+      if (state.paused || state.won || state.history.length === 0) return;
+      const prev = state.history.pop();
+      state.board = prev.board;
+      state.notes = prev.notes;
+      playSound("tap");
+      haptic(9);
+      renderBoard();
+      renderPalette();
+      renderStatusAndControls();
+      saveState();
+    }
+
+    function newGame(diff = state.difficulty) {
+      state.difficulty = diff;
+      const { givens, solution } = generatePuzzle(diff);
+      state.givens = givens;
+      state.solution = solution;
+      state.board = givens.slice();
+      state.notes = Array.from({ length: 81 }, () => []);
+      state.history = [];
+      state.selected = -1;
+      state.activeColor = 0;
+      state.notesMode = false;
+      state.eraseMode = false;
+      state.hintsUsed = 0;
+      state.seconds = 0;
+      state.paused = false;
+      state.won = false;
+      clearHint();
+      closeAllModals();
+      renderAll();
+      saveState();
+    }
+
+    function retryPuzzle() {
+      state.board = state.givens.slice();
+      state.notes = Array.from({ length: 81 }, () => []);
+      state.history = [];
+      state.selected = -1;
+      state.activeColor = 0;
+      state.notesMode = false;
+      state.eraseMode = false;
+      state.hintsUsed = 0;
+      state.seconds = 0;
+      state.paused = false;
+      state.won = false;
+      clearHint();
+      closeAllModals();
+      renderAll();
+      saveState();
+    }
+
+    function openModal(id) {
+      closeAllModals();
+      $(id).classList.add("open");
+    }
+
+    function closeAllModals() {
+      document.querySelectorAll(".modal-backdrop").forEach((m) => m.classList.remove("open"));
+    }
+
+    function renderThemesModal() {
+      const wg = $("worldGrid");
+      wg.innerHTML = "";
+      const v = getVision();
+
+      if (v.id === "standard") {
+        STANDARD_WORLDS.forEach((w) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "world-card" + (w.id === state.settings.worldId ? " active" : "");
+          const ramp = state.settings.enhancedContrast ? w.high : w.normal;
+          btn.innerHTML = `<span class="world-card-name">${w.name}</span><div class="world-strip">${ramp.map((c) => `<span style="background:${c}"></span>`).join("")}</div>`;
+          btn.addEventListener("click", () => {
+            state.settings.worldId = w.id;
+            renderThemesModal();
+            renderAll();
+            saveState();
+          });
+          wg.appendChild(btn);
+        });
+      } else {
+        v.palettes.forEach((p, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "world-card" + (idx === (state.settings.visionPaletteIdx || 0) ? " active" : "");
+          const ramp = state.settings.enhancedContrast ? p.high : p.normal;
+          btn.innerHTML = `<span class="world-card-name">${p.name}</span><div class="world-strip">${ramp.map((c) => `<span style="background:${c}"></span>`).join("")}</div>`;
+          btn.addEventListener("click", () => {
+            state.settings.visionPaletteIdx = idx;
+            renderThemesModal();
+            renderAll();
+            saveState();
+          });
+          wg.appendChild(btn);
+        });
+      }
+
+      const vg = $("visionGrid");
+      vg.innerHTML = "";
+      VISION_PROFILES.forEach((prof) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "vision-btn" + (prof.id === state.settings.visionId ? " active" : "");
+        btn.innerHTML = `<div><div class="vision-name">${prof.name}</div><div class="vision-desc">${prof.desc}</div></div>`;
+        btn.addEventListener("click", () => {
+          state.settings.visionId = prof.id;
+          state.settings.visionPaletteIdx = 0;
+          renderThemesModal();
+          renderAll();
+          saveState();
+        });
+        vg.appendChild(btn);
+      });
+
+      $("togContrast").classList.toggle("on", state.settings.enhancedContrast);
+    }
+
+    function syncSettingsToggles() {
+      $("togColorFirst").classList.toggle("on", state.settings.colorFirst);
+      $("togAutoNotes").classList.toggle("on", state.settings.autoNotes);
+      $("togSound").classList.toggle("on", state.settings.sound);
+      $("togRefScale").classList.toggle("on", state.settings.refScale);
+    }
+
+    function mulberry32(a) {
+      return function () {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    const landscape = (() => {
+      const canvas = $("landscapeCanvas");
+      const ctx = canvas.getContext("2d");
+      const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let w = 0;
+      let h = 0;
+      let atmo = STANDARD_WORLDS[0].atmo;
+      let archetype = STANDARD_WORLDS[0].archetype;
+      let t = 0;
+      let stars = [];
+      let clouds = [];
+      let birds = [];
+      let motes = [];
+      let boats = [];
+      let crescentCanvas = null;
+
+      function buildCrescent() {
+        const c = document.createElement("canvas");
+        c.width = 96;
+        c.height = 96;
+        const g = c.getContext("2d");
+        g.fillStyle = "rgba(255,250,240,0.92)";
+        g.beginPath();
+        g.arc(48, 48, 22, 0, Math.PI * 2);
+        g.fill();
+        g.globalCompositeOperation = "destination-out";
+        g.beginPath();
+        g.arc(57, 42, 19, 0, Math.PI * 2);
+        g.fill();
+        crescentCanvas = c;
+      }
+
+      function seedScene() {
+        const rng = mulberry32(archetype.length * 1337 + atmo.skyTop.charCodeAt(1) * 31);
+        stars = Array.from({ length: 30 }, () => ({
+          x: rng(), y: rng() * 0.42, r: 0.8 + rng() * 1.6, p: rng() * Math.PI * 2
+        }));
+        clouds = Array.from({ length: 5 }, (_, i) => ({
+          x: rng(), y: 0.1 + rng() * 0.28, w: 0.12 + rng() * 0.16, h: 8 + rng() * 10, s: 0.002 + rng() * 0.003, o: 0.12 + (i % 2) * 0.07
+        }));
+        birds = Array.from({ length: 4 }, () => ({
+          x: rng(), y: 0.16 + rng() * 0.22, s: 0.012 + rng() * 0.01, p: rng() * 6.28
+        }));
+        motes = Array.from({ length: 14 }, () => ({
+          x: rng(), y: 0.45 + rng() * 0.5, r: 1 + rng() * 2, vx: (rng() - 0.5) * 0.006, vy: -0.004 - rng() * 0.006
+        }));
+        boats = Array.from({ length: 2 }, (_, i) => ({
+          x: 0.2 + i * 0.5, y: 0.77 + i * 0.04, s: 0.004 + i * 0.002
+        }));
+      }
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawRidge(baseY, amp, freq, phase, color, smooth) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        const step = smooth ? 18 : Math.max(28, Math.floor(w / 14));
+        for (let x = 0; x <= w + step; x += step) {
+          const nx = x / w;
+          const y = baseY - Math.sin(nx * freq + phase) * amp - Math.cos(nx * freq * 1.9 + phase * 1.3) * (amp * 0.42);
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawFrame() {
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, atmo.skyTop);
+        grad.addColorStop(0.55, atmo.skyMid);
+        grad.addColorStop(1, atmo.skyLow);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        const sunX = w * 0.78;
+        const sunY = h * 0.16;
+        const rg = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, Math.max(w, h) * 0.3);
+        rg.addColorStop(0, atmo.glow);
+        rg.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, w, h * 0.65);
+
+        if (archetype === "spires" && crescentCanvas) {
+          ctx.drawImage(crescentCanvas, sunX - 48, sunY - 48);
+        } else {
+          ctx.fillStyle = "rgba(255,250,242,0.88)";
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (atmo.darkHeader) {
+          for (let i = 0; i < stars.length; i++) {
+            const s = stars[i];
+            const tw = 0.35 + 0.45 * Math.abs(Math.sin(t * 0.9 + s.p));
+            ctx.fillStyle = `rgba(255,255,255,${tw})`;
+            ctx.beginPath();
+            ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.fillStyle = atmo.matAccent;
+        for (let i = 0; i < clouds.length; i++) {
+          const c = clouds[i];
+          const cx = ((c.x + t * c.s) % 1.3 - 0.15) * w;
+          ctx.globalAlpha = c.o;
+          ctx.beginPath();
+          ctx.roundRect(cx, c.y * h, c.w * w, c.h, c.h / 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        if (archetype === "dunes") {
+          drawRidge(h * 0.64, 34, 5.2, 0.8, atmo.mat4, true);
+          drawRidge(h * 0.72, 42, 4.1, 2.2, atmo.mat3, true);
+          drawRidge(h * 0.81, 36, 5.8, 4.0, atmo.mat2, true);
+          drawRidge(h * 0.90, 28, 6.4, 1.3, atmo.mat1, true);
+        } else if (archetype === "archipelago") {
+          drawRidge(h * 0.63, 28, 6.2, 1.2, atmo.mat4, false);
+          drawRidge(h * 0.70, 22, 4.8, 3.1, atmo.mat3, true);
+          ctx.fillStyle = atmo.mat2;
+          ctx.fillRect(0, h * 0.72, w, h * 0.28);
+          ctx.fillStyle = atmo.matAccent;
+          for (let i = 0; i < 6; i++) {
+            ctx.globalAlpha = 0.22;
+            const y = h * (0.76 + i * 0.036);
+            const rw = w * (0.14 + (i % 3) * 0.08);
+            ctx.fillRect(((i * 0.22 + t * 0.004) % 1.2 - 0.1) * w, y, rw, 2);
+          }
+          ctx.globalAlpha = 0.8;
+          for (let i = 0; i < boats.length; i++) {
+            const b = boats[i];
+            const bx = ((b.x + t * b.s) % 1.2 - 0.1) * w;
+            const by = b.y * h;
+            ctx.beginPath();
+            ctx.moveTo(bx, by - 14);
+            ctx.lineTo(bx + 9, by);
+            ctx.lineTo(bx, by);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = atmo.mat1;
+            ctx.fillRect(bx - 6, by + 1, 18, 3);
+            ctx.fillStyle = atmo.matAccent;
+          }
+          ctx.globalAlpha = 1;
+          drawRidge(h * 0.88, 20, 7.2, 0.4, atmo.mat1, false);
+        } else if (archetype === "viaduct") {
+          drawRidge(h * 0.62, 44, 5.4, 0.5, atmo.mat4, false);
+          drawRidge(h * 0.70, 38, 6.2, 2.0, atmo.mat3, false);
+          const vy = h * 0.76;
+          ctx.fillStyle = atmo.mat2;
+          ctx.fillRect(0, vy, w, h - vy);
+          ctx.fillStyle = atmo.skyLow;
+          const arches = 6;
+          const aw = w / arches;
+          for (let i = 0; i < arches; i++) {
+            ctx.beginPath();
+            ctx.arc(i * aw + aw * 0.5, vy + 28, aw * 0.28, Math.PI, 0);
+            ctx.lineTo(i * aw + aw * 0.78, h);
+            ctx.lineTo(i * aw + aw * 0.22, h);
+            ctx.closePath();
+            ctx.fill();
+          }
+          drawRidge(h * 0.89, 24, 5.0, 3.6, atmo.mat1, true);
+        } else if (archetype === "spires") {
+          drawRidge(h * 0.62, 62, 7.5, 1.0, atmo.mat4, false);
+          drawRidge(h * 0.72, 54, 8.2, 2.8, atmo.mat3, false);
+          drawRidge(h * 0.82, 46, 6.8, 0.4, atmo.mat2, false);
+          drawRidge(h * 0.90, 30, 5.6, 4.1, atmo.mat1, false);
+        } else {
+          drawRidge(h * 0.62, 48, 6.4, 0.6, atmo.mat4, false);
+          drawRidge(h * 0.71, 44, 7.1, 2.4, atmo.mat3, false);
+          drawRidge(h * 0.80, 38, 5.8, 3.9, atmo.mat2, false);
+          drawRidge(h * 0.89, 28, 6.8, 1.5, atmo.mat1, false);
+        }
+
+        const fog = ctx.createLinearGradient(0, h * 0.56, 0, h * 0.82);
+        fog.addColorStop(0, "rgba(255,255,255,0)");
+        fog.addColorStop(0.5, atmo.fogColor);
+        fog.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = fog;
+        ctx.fillRect(0, h * 0.56, w, h * 0.26);
+
+        ctx.strokeStyle = atmo.mat1;
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < birds.length; i++) {
+          const b = birds[i];
+          const bx = ((b.x + t * b.s) % 1.2 - 0.1) * w;
+          const by = b.y * h + Math.sin(t * 2 + b.p) * 4;
+          const wing = Math.sin(t * 5 + b.p) * 3;
+          ctx.beginPath();
+          ctx.moveTo(bx - 6, by + wing);
+          ctx.quadraticCurveTo(bx - 2, by - 3, bx, by);
+          ctx.quadraticCurveTo(bx + 2, by - 3, bx + 6, by + wing);
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < motes.length; i++) {
+          const m = motes[i];
+          const mx = ((m.x + t * m.vx + 10) % 1) * w;
+          const my = ((m.y + t * m.vy + 10) % 1) * h;
+          ctx.fillStyle = atmo.matAccent;
+          ctx.globalAlpha = 0.28;
+          ctx.beginPath();
+          ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function loop() {
+        if (!reducedMotion) t += 0.016;
+        drawFrame();
+        if (!reducedMotion) requestAnimationFrame(loop);
+      }
+
+      buildCrescent();
+      resize();
+      seedScene();
+      window.addEventListener("resize", resize);
+      requestAnimationFrame(loop);
+
+      return {
+        setScene(nextAtmo, nextArchetype) {
+          atmo = nextAtmo;
+          archetype = nextArchetype;
+          seedScene();
+          if (reducedMotion) drawFrame();
+        }
+      };
+    })();
+
+    let pendingDiff = "easy";
+
+    function bindEvents() {
+      $("btnThemes").addEventListener("click", () => {
+        renderThemesModal();
+        openModal("modalThemes");
+      });
+
+      $("btnOpenAccessibility").addEventListener("click", () => {
+        renderThemesModal();
+        openModal("modalThemes");
+      });
+
+      $("btnGuide").addEventListener("click", () => openModal("modalGuide"));
+
+      $("btnSettings").addEventListener("click", () => {
+        syncSettingsToggles();
+        openModal("modalSettings");
+      });
+
+      $("btnNew").addEventListener("click", () => {
+        pendingDiff = state.difficulty;
+        document.querySelectorAll("#diffSelector .diff-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.diff === pendingDiff);
+        });
+        openModal("modalNew");
+      });
+
+      $("pillDifficulty").addEventListener("click", () => $("btnNew").click());
+
+      document.querySelectorAll("#diffSelector .diff-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          pendingDiff = btn.dataset.diff;
+          document.querySelectorAll("#diffSelector .diff-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.diff === pendingDiff);
+          });
+        });
+      });
+
+      $("btnStartNew").addEventListener("click", () => newGame(pendingDiff));
+      $("btnRetrySame").addEventListener("click", retryPuzzle);
+      $("btnNextPuzzle").addEventListener("click", () => newGame(state.difficulty));
+
+      $("btnPause").addEventListener("click", () => {
+        if (state.won) return;
+        state.paused = !state.paused;
+        renderBoard();
+        renderStatusAndControls();
+      });
+
+      $("btnResume").addEventListener("click", () => {
+        state.paused = false;
+        renderBoard();
+        renderStatusAndControls();
+      });
+
+      $("btnUndo").addEventListener("click", onUndoTap);
+      $("btnErase").addEventListener("click", onEraseTap);
+      $("btnNotes").addEventListener("click", onNotesTap);
+      $("btnHint").addEventListener("click", onHintTap);
+
+      $("togContrast").addEventListener("click", () => {
+        state.settings.enhancedContrast = !state.settings.enhancedContrast;
+        renderThemesModal();
+        renderAll();
+        saveState();
+      });
+
+      const settingBindings = [
+        ["togColorFirst", "colorFirst"],
+        ["togAutoNotes", "autoNotes"],
+        ["togSound", "sound"],
+        ["togRefScale", "refScale"]
+      ];
+      settingBindings.forEach(([id, key]) => {
+        $(id).addEventListener("click", () => {
+          state.settings[key] = !state.settings[key];
+          if (key === "colorFirst" && !state.settings.colorFirst) {
+            state.activeColor = 0;
+          }
+          syncSettingsToggles();
+          renderAll();
+          saveState();
+        });
+      });
+
+      document.querySelectorAll("[data-close]").forEach((btn) => {
+        btn.addEventListener("click", closeAllModals);
+      });
+
+      document.querySelectorAll(".modal-backdrop").forEach((m) => {
+        m.addEventListener("click", (e) => {
+          if (e.target === m) closeAllModals();
+        });
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (document.querySelector(".modal-backdrop.open")) {
+          if (e.key === "Escape") closeAllModals();
+          return;
+        }
+        if (state.paused || state.won) return;
+
+        if (e.key >= "1" && e.key <= "9") {
+          onShadeTap(parseInt(e.key, 10));
+          return;
+        }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          let idx = state.selected >= 0 ? state.selected : 0;
+          const r = Math.floor(idx / 9);
+          const c = idx % 9;
+          if (e.key === "ArrowUp") idx = ((r + 8) % 9) * 9 + c;
+          if (e.key === "ArrowDown") idx = ((r + 1) % 9) * 9 + c;
+          if (e.key === "ArrowLeft") idx = r * 9 + ((c + 8) % 9);
+          if (e.key === "ArrowRight") idx = r * 9 + ((c + 1) % 9);
+          state.selected = idx;
+          renderBoard();
+          renderStatusAndControls();
+          return;
+        }
+        if (e.key === "Escape") {
+          state.activeColor = 0;
+          state.selected = -1;
+          state.eraseMode = false;
+          renderBoard();
+          renderPalette();
+          renderStatusAndControls();
+          return;
+        }
+        if (e.key === "Backspace" || e.key === "Delete") {
+          if (state.selected >= 0 && state.givens[state.selected] === 0) {
+            clearCell(state.selected);
+          } else {
+            onEraseTap();
+          }
+          return;
+        }
+        const k = e.key.toLowerCase();
+        if (k === "n") onNotesTap();
+        else if (k === "h") onHintTap();
+        else if (k === "e") onEraseTap();
+        else if (k === "z") onUndoTap();
+      });
+    }
+
+    buildBoardDOM();
+    buildPaletteDOM();
+    bindEvents();
+
+    if (!loadState()) {
+      const { givens, solution } = generatePuzzle("easy");
+      state.givens = givens;
+      state.solution = solution;
+      state.board = givens.slice();
+      saveState();
+    }
+
+    renderAll();
+    startTimer();
+  })();
+</script>
+</body>
+</html>
